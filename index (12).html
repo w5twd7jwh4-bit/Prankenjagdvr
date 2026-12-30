@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prankenjagd</title>
+<style>
+body{margin:0;overflow:hidden;font-family:system-ui,sans-serif;background:#7cc8f8}
+#ui{position:fixed;left:16px;bottom:16px;max-width:340px;background:#fff;color:#1d2b3a;padding:16px;border-radius:12px}
+h1{margin:0 0 6px;font-size:24px}button{font-size:20px;padding:12px 20px;border:0;border-radius:8px;background:#ff7a1a;color:#fff}
+button:disabled{background:#888}
+</style>
+</head>
+<body>
+<div id="ui"><h1>Prankenjagd</h1><small>Version 2</small><p id="msg">Lade Spiel …</p><button id="start" disabled>VR starten</button></div>
+<script type="module">
+const msg=document.getElementById('msg'),btn=document.getElementById('start');
+let THREE;
+try{THREE=await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js');}
+catch(e){msg.textContent='3D-Bibliothek konnte nicht geladen werden. Internet prüfen und neu laden.';throw e;}
+
+const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.setSize(innerWidth,innerHeight);
+renderer.xr.enabled=true;
+document.body.appendChild(renderer.domElement);
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x7cc8f8);
+scene.fog=new THREE.Fog(0x7cc8f8,40,110);
+const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.05,200);
+const rig=new THREE.Group();rig.add(camera);scene.add(rig);
+scene.add(new THREE.HemisphereLight(0xdff3ff,0x4a6b35,1.8));
+const sun=new THREE.DirectionalLight(0xfff0d0,1.6);sun.position.set(20,40,10);scene.add(sun);
+
+// ---------- Map: jeder Block ist sichtbar UND greifbar ----------
+const solids=[],blocks=[],leaves=[];
+function box(x,y,z,w,h,d,color){
+  blocks.push({x,y,z,w,h,d,color});
+  solids.push({min:V(x-w/2,y-h/2,z-d/2),max:V(x+w/2,y+h/2,z+d/2)});
+}
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+function tree(x,z,h){
+  box(x,h/2,z,.7,h,.7,0x8a5a36);
+  box(x+.8,h*.45,z,1,.25,.4,0x9c6a40);
+  box(x-.8,h*.7,z,1,.25,.4,0x9c6a40);
+  for(let i=0;i<3;i++)leaves.push({x:x+rnd()*2-1,y:h+rnd(),z:z+rnd()*2-1,s:1.2+rnd(),color:[0x3fae4a,0x6cc644,0x2f9461][i]});
+}
+box(0,-3,0,80,6,80,0x6fcf52);                       // Wiese
+for(const [x,z,w,d] of [[0,-40,80,1],[0,40,80,1],[-40,0,1,80],[40,0,1,80]])box(x,4,z,w,8,d,0x9a8fb8); // Randfelsen
+// Wald im Westen
+for(let i=0;i<7;i++)for(let j=0;j<6;j++)tree(-34+i*3.6+rnd()*1.5,-12+j*4.5+rnd()*1.5,4+rnd()*4);
+// Baumhaus-Pfad
+for(let i=0;i<6;i++)box(-30+i*4,4.5+(i%2)*.5,-15,2.2,.25,2.2,0xd99a52);
+// Riesenbaum
+box(7,6,-9,2,12,2,0x7a4a2c);
+for(let i=0;i<9;i++){const a=i*1.3;box(7+Math.cos(a)*1.6,1+i*1.25,-9+Math.sin(a)*1.6,1.3,.25,1.3,0xc98c4a);}
+box(7,12.2,-9,5,.4,5,0xd99a52);
+leaves.push({x:7,y:16,z:-9,s:3,color:0x3fae4a});
+// Kletterturm und Hochhäuser im Osten
+[[18,-4,6,0xff8c5a],[24,6,10,0xf4c542],[17,14,8,0x5ac8c8]].forEach(([x,z,h,c])=>{
+  box(x,h/2,z,4,h,4,c);
+  for(let y=1.2;y<h;y+=1.3){box(x-2.2,y,z+(y%2.6<1.3?-1:1),.4,.2,1,0x44506b);}
+  box(x,h+.15,z,5,.3,5,0x44506b);
+});
+box(21,6,1,1,.3,6,0xd99a52);box(21,8,10,6,.3,1,0xd99a52);
+// Höhle mit Tunnel im Süden
+for(let i=0;i<8;i++){const z=14+i*2;
+  if(i!==5)box(-2.2,1.5,z,1.4,3,2,0x8d86a6);
+  box(2.2,1.5,z,1.4,3,2,0x7f7899);
+  box(0,3.4,z,5.8,.8,2,0x9a93b3);
+}
+// Geheimkammer hinter der Lücke in der Tunnelwand
+box(-8,1.5,24,.8,3,6,0x8d86a6);box(-5.5,1.5,21,5,3,.8,0x7f7899);box(-5.5,1.5,27,5,3,.8,0x7f7899);box(-5.5,3.4,24,6,.8,7,0x9a93b3);
+box(-6.5,.6,24,.6,1.2,.6,0xffe14d);
+// Sprungsteine auf der Wiese
+for(let i=0;i<7;i++)box(-6+i*2.2,.3+i*.35,-20-(i%2)*2,1.4,.6+i*.7,1.4,[0xff6f91,0xffc145,0x845ec2][i%3]);
+
+const dummy=new THREE.Object3D(),col=new THREE.Color();
+function instances(geo,list,size){
+  const m=new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial(),list.length);
+  list.forEach((o,i)=>{dummy.position.set(o.x,o.y,o.z);dummy.scale.set(...size(o));dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix);m.setColorAt(i,col.set(o.color));});
+  m.frustumCulled=false;scene.add(m);
+}
+instances(new THREE.BoxGeometry(1,1,1),blocks,o=>[o.w,o.h,o.d]);
+instances(new THREE.IcosahedronGeometry(1,0),leaves,o=>[o.s,o.s*.8,o.s]);
+const clouds=[];
+for(let i=0;i<40;i++)clouds.push({x:rnd()*120-60,y:28+rnd()*8,z:rnd()*120-60,color:0xffffff,s:2+rnd()*3});
+instances(new THREE.IcosahedronGeometry(1,1),clouds,o=>[o.s*1.6,o.s*.5,o.s]);
+
+// ---------- Avatar (später auch für Mitspieler) ----------
+function makeAvatar(color){
+  const mat=new THREE.MeshLambertMaterial({color});
+  const hands=[0,1].map(()=>{
+    const hand=new THREE.Group();
+    hand.add(new THREE.Mesh(new THREE.BoxGeometry(.13,.07,.15),mat));
+    for(let i=-1;i<2;i++){const f=new THREE.Mesh(new THREE.BoxGeometry(.033,.04,.08),mat);f.position.set(i*.043,0,-.11);hand.add(f);}
+    const arm=new THREE.Mesh(new THREE.CylinderGeometry(.045,.06,1,7),mat);
+    scene.add(hand,arm);return{hand,arm};
+  });
+  return{hands};
+}
+const me=makeAvatar(0xff7a1a);
+
+// ---------- Fortbewegung ----------
+const ARM=1.25, HAND_R=.08, BODY_R=.22, MAX_SPEED=7.5, BOOST=1.15;
+function collide(p,r){ // schiebt Kugel aus allen Blöcken, liefert Normale
+  let normal=null;
+  for(const b of solids){
+    if(p.x<b.min.x-r||p.x>b.max.x+r||p.y<b.min.y-r||p.y>b.max.y+r||p.z<b.min.z-r||p.z>b.max.z+r)continue;
+    const c=p.clone().clamp(b.min,b.max),d=p.clone().sub(c),len=d.length();
+    if(len>=r)continue;
+    let n;
+    if(len>1e-6){n=d.divideScalar(len);p.copy(c).addScaledVector(n,r);}
+    else{ // Mittelpunkt im Block: kürzester Weg raus
+      let best=1e9,axis,dir;
+      for(const a of ['x','y','z']){
+        if(p[a]-b.min[a]<best){best=p[a]-b.min[a];axis=a;dir=-1;}
+        if(b.max[a]-p[a]<best){best=b.max[a]-p[a];axis=a;dir=1;}
+      }
+      p[axis]=(dir<0?b.min[axis]:b.max[axis])+dir*r;n=V();n[axis]=dir;
+    }
+    normal=n;
+  }
+  return normal;
+}
+const state=[0,1].map(()=>({pos:V(),prev:V(),last:V(),anchor:null,n:V(),ready:false}));
+const vel=V(),spawn=V(0,0,4);
+let floorOffset=0; // nur ohne Boden-Tracking ungleich 0
+rig.position.copy(spawn);
+const grips=[0,1].map(i=>{const g=renderer.xr.getControllerGrip(i);rig.add(g);
+  g.addEventListener('connected',()=>{g.userData.on=true;state[i].ready=false;});
+  g.addEventListener('disconnected',()=>{g.userData.on=false;state[i].anchor=null;});
+  return g;});
+function haptic(i){
+  const src=renderer.xr.getSession()?.inputSources;
+  if(src)for(const s of src)if(s.handedness===(state[i].side||''))s.gamepad?.hapticActuators?.[0]?.pulse(.3,30);
+}
+grips.forEach((g,i)=>g.addEventListener('connected',e=>state[i].side=e.data.handedness));
+const head=V();
+function headPos(){return head.copy(camera.position).add(rig.position);}
+function shoulder(i){
+  const side=state[i].side==='left'?-1:1;
+  const right=V(1,0,0).applyQuaternion(camera.quaternion);right.y=0;right.normalize();
+  return headPos().clone().addScaledVector(right,.19*side).add(V(0,-.22,0));
+}
+function moveBody(delta){
+  const steps=Math.max(1,Math.ceil(delta.length()/.1)),part=delta.clone().divideScalar(steps);
+  for(let s=0;s<steps;s++){
+    rig.position.add(part);
+    for(const off of [0,-.45]){
+      const p=headPos().clone();p.y+=off;const before=p.clone();
+      const n=collide(p,BODY_R);
+      if(n){rig.position.add(p.sub(before));const into=vel.dot(n);if(into<0)vel.addScaledVector(n,-into);}
+    }
+  }
+}
+function physics(dt){
+  const wish=V();let held=0;
+  state.forEach((h,i)=>{
+    const g=grips[i];if(!g.userData.on)return;
+    // Zielposition: Controller, vom Schulterpunkt aus verlängert
+    const sh=shoulder(i),target=g.position.clone().add(rig.position).sub(sh).multiplyScalar(ARM).add(sh);
+    const local=target.clone().sub(rig.position);
+    if(!h.ready){h.pos.copy(target);h.last.copy(local);h.ready=true;}
+    const moved=local.clone().sub(h.last);h.last.copy(local);
+    if(h.anchor){ // lösen, wenn die Hand von der Fläche wegzieht
+      if(moved.dot(h.n)>.012||target.clone().sub(h.anchor).dot(h.n)>.08||target.distanceTo(h.anchor)>1)h.anchor=null;
+    }
+    if(!h.anchor){
+      const from=h.pos.clone(),steps=Math.max(1,Math.ceil(from.distanceTo(target)/(HAND_R*.8)));
+      for(let s=1;s<=steps;s++){
+        const p=from.clone().lerp(target,s/steps),n=collide(p,HAND_R);
+        h.pos.copy(p);
+        if(n){if(moved.dot(n)<.012){h.anchor=p.clone();h.n.copy(n);haptic(i);}break;}
+      }
+    }
+    if(h.anchor){h.pos.copy(h.anchor);wish.add(h.anchor.clone().sub(target));held++;}
+  });
+  if(held){
+    wish.divideScalar(held);
+    const before=rig.position.clone();
+    moveBody(wish);
+    const v=rig.position.clone().sub(before).divideScalar(dt).multiplyScalar(BOOST).clampLength(0,MAX_SPEED);
+    vel.lerp(v,Math.min(1,dt*18)); // geglätteter Schwung für den Absprung
+  }else{
+    vel.y-=9.8*dt;vel.clampLength(0,14);
+    moveBody(vel.clone().multiplyScalar(dt));
+  }
+  if(rig.position.y<-10){rig.position.set(spawn.x-camera.position.x,floorOffset,spawn.z-camera.position.z);vel.set(0,0,0);state.forEach(h=>{h.anchor=null;h.ready=false;});}
+}
+function drawArms(){
+  state.forEach((h,i)=>{
+    const {hand,arm}=me.hands[i],on=!!grips[i].userData.on&&h.ready;
+    hand.visible=arm.visible=on;if(!on)return;
+    hand.position.copy(h.pos);grips[i].getWorldQuaternion(hand.quaternion);
+    const sh=shoulder(i),d=h.pos.clone().sub(sh),len=d.length();
+    arm.position.copy(sh).addScaledVector(d,.5);arm.scale.y=len;
+    arm.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());
+  });
+}
+// Für den späteren Multiplayer: dieser Zustand wird an andere gesendet
+window.getPlayerState=()=>({head:headPos().toArray(),look:camera.quaternion.toArray(),hands:state.map(h=>h.pos.toArray())});
+
+const clock=new THREE.Clock();
+renderer.setAnimationLoop(()=>{
+  const dt=Math.min(clock.getDelta(),1/30);
+  if(renderer.xr.isPresenting){physics(dt);rig.updateMatrixWorld(true);drawArms();}
+  else{camera.position.set(0,6,8);camera.lookAt(-4,2,-12);}
+  renderer.render(scene,camera);
+});
+addEventListener('resize',()=>{if(renderer.xr.isPresenting)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+
+// ---------- VR-Start ----------
+const ok=await navigator.xr?.isSessionSupported('immersive-vr').catch(()=>false);
+if(!ok){msg.textContent='Hier ist kein VR verfügbar. Öffne die Seite über https im Meta Quest Browser.';}
+else{
+  msg.textContent='Stoß dich mit den Händen ab. Zum Klettern Hand an eine Fläche halten und ziehen.';
+  btn.disabled=false;
+}
+btn.onclick=async()=>{
+  btn.disabled=true;
+  let session;
+  try{
+    // local-floor nur anfragen, nicht erzwingen
+    session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});
+    let type='local-floor';
+    try{await session.requestReferenceSpace(type);}catch{type='local';}
+    floorOffset=type==='local'?1.6:0; // 'local' misst ab Kopfhöhe statt ab Boden
+    rig.position.copy(spawn);rig.position.y=floorOffset;vel.set(0,0,0);
+    renderer.xr.setReferenceSpaceType(type);
+    camera.position.set(0,0,0);camera.rotation.set(0,0,0);
+    session.addEventListener('end',()=>{btn.disabled=false;state.forEach(h=>{h.anchor=null;h.ready=false;});});
+    await renderer.xr.setSession(session);
+  }catch(e){
+    session?.end().catch(()=>{});
+    msg.textContent=`VR-Start fehlgeschlagen (${e.name}, ${location.protocol}): ${e.message}`;
+    btn.disabled=false;
+  }
+};
+</script>
+</body>
+</html>
